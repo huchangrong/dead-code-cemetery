@@ -172,6 +172,7 @@ interface ScanResult {
   };
   errors: string[];
   skippedFiles: { file: string; reason: string }[];
+  warnings: string[];
 }
 ```
 
@@ -282,14 +283,18 @@ ScanResult + Phase2Result → 叙事化渲染 → 墓志铭报告
 
 ```typescript
 interface DeadCodeItem {
-  type: 'function' | 'variable' | 'file' | 'branch' | 'config';
+  id: string;
+  type: 'unused_function' | 'unused_variable' | 'unused_file' | 'deprecated_config' | 'dead_branch';
   name: string;
-  filePath: string;
-  lineNumber: number;
-  language: SupportedLanguage;
-  confidence: 'high' | 'medium' | 'low';
-  references: Reference[];
-  metadata?: Record<string, unknown>;
+  file: string;
+  startLine: number;
+  endLine: number;
+  lineCount: number;
+  confidence: 'high' | 'medium';
+  confidenceReason?: string;
+  codeSnippet: string;
+  referencedBy: string[];
+  references: string[];
 }
 ```
 
@@ -310,7 +315,7 @@ interface DeadCodeItem {
 内置常见框架的误报消除规则：
 
 ```
-VALID_PRESETS = ['react', 'vue', 'angular', 'nextjs', 'nest', 'express', 'django', 'spring', 'unity']
+VALID_PRESETS = ['nextjs', 'nestjs', 'angular', 'vue', 'react', 'express', 'fastapi', 'django', 'spring-boot']
 ```
 
 每个预设定义：
@@ -375,12 +380,21 @@ VALID_PRESETS = ['react', 'vue', 'angular', 'nextjs', 'nest', 'express', 'django
 | `excludeExports` | boolean | ❌ | false | 排除导出项（库项目适用） |
 | `excludeTypes` | boolean | ❌ | false | 排除未使用类型定义 |
 | `perPackage` | boolean | ❌ | false | Monorepo 子包独立报告 |
+| `includeTests` | boolean | ❌ | false | 包含测试文件中的死代码检测 |
+| `crossPackage` | boolean | ❌ | false | 启用跨包引用追踪 |
+| `crossPackagePackages` | string[] | ❌ | - | 跨包追踪的包列表 |
 | `noCache` | boolean | ❌ | false | 禁用缓存，全量扫描 |
 | `clearCache` | boolean | ❌ | false | 清理缓存后退出 |
 | `stream` | boolean | ❌ | false | JSON Lines 流式输出 |
 | `interactive` | boolean | ❌ | false | 交互式 HTML 报告 |
 | `ideConfig` | boolean | ❌ | false | 生成 IDE 配置文件 |
 | `revivalPeriod` | string | ❌ | - | 复活预警时间窗口 |
+| `preset` | string | ❌ | - | 框架预设规则 |
+| `verbose` | boolean | ❌ | false | 输出详细调试信息 |
+| `debugLog` | string | ❌ | - | 调试日志输出文件路径 |
+| `verboseTimestamps` | boolean | ❌ | false | 调试输出包含时间戳 |
+| `outputVersion` | string | ❌ | - | 指定输出格式版本 |
+| `schemaDoc` | boolean | ❌ | false | 输出 JSON Schema 文档 |
 
 ### 使用示例
 
@@ -399,6 +413,15 @@ npx dead-code-cemetery --projectPath ./monorepo --perPackage --ideConfig
 
 # 流式输出（CI/CD 集成）
 npx dead-code-cemetery --projectPath ./project --stream --outputFormat markdown
+
+# 使用框架预设
+npx dead-code-cemetery --projectPath ./react-app --preset react
+
+# 跨包引用追踪
+npx dead-code-cemetery --projectPath ./monorepo --crossPackage
+
+# 调试模式
+npx dead-code-cemetery --projectPath ./project --verbose --debugLog debug.jsonl
 ```
 
 ---
@@ -544,10 +567,8 @@ npm test         # 运行 Vitest 测试
 - `language-detector.test.ts` — 语言检测测试
 - `framework-rules.test.ts` — 框架规则测试
 - `ignore-manager.test.ts` — 忽略管理测试
-- `cache-manager.test.ts` — 缓存管理测试（非 cache-manager.test.ts）
 - `schema-version.test.ts` — Schema 版本测试
 - `debug-mode.test.ts` — 调试模式测试
-- `test-file-handler.test.ts` — 测试文件处理测试
 - `integration.test.ts` — 端到端集成测试
 - `new-features-integration.test.ts` — 新功能集成测试
 
@@ -588,38 +609,39 @@ npm test         # 运行 Vitest 测试
 
 | 文件 | 行数 | 职责 |
 |------|------|------|
-| index.ts | ~920 | 入口 & 流程调度 |
-| main-scanner.ts | ~860 | Phase 1 核心扫描 |
-| git-archaeology.ts | ~770 | Phase 2 Git 考古 |
-| epitaph-generator.ts | ~670 | Phase 3 墓志铭生成 |
-| report-generator.ts | ~920 | 报告生成 |
-| cross-package-tracker.ts | ~820 | 跨包追踪 |
-| data-flow-analyzer.ts | ~550 | 数据流分析 |
-| js-ts-scanner.ts | ~640 | JS/TS 扫描器 |
-| python-scanner.ts | ~560 | Python 扫描器 |
-| go-scanner.ts | ~295 | Go 扫描器 |
-| rust-scanner.ts | ~400 | Rust 扫描器 |
-| java-scanner.ts | ~340 | Java 扫描器 |
-| csharp-scanner.ts | ~325 | C# 扫描器 |
-| kotlin-scanner.ts | ~327 | Kotlin 扫描器 |
-| swift-scanner.ts | ~372 | Swift 扫描器 |
-| interactive-report.ts | ~680 | 交互式 HTML |
-| cache-manager.ts | ~275 | 缓存管理 |
-| stream-output.ts | ~149 | 流式输出 |
-| ide-integration.ts | ~193 | IDE 集成 |
-| revival-warning.ts | ~303 | 复活预警 |
-| framework-rules.ts | ~522 | 框架规则 |
-| ignore-manager.ts | ~371 | 忽略管理 |
-| debug-mode.ts | ~180 | 调试模式 |
-| schema-version.ts | ~273 | Schema 版本 |
-| parallel-scanner.ts | ~327 | 并行扫描 |
-| parallel-worker.ts | ~92 | 扫描 Worker |
-| entry-detector.ts | ~305 | 入口检测 |
-| language-detector.ts | ~222 | 语言检测 |
-| regex-scanner.ts | ~374 | 正则扫描器 |
-| suspicious-detector.ts | ~161 | 可疑检测 |
+| index.ts | ~739 | 入口 & 流程调度 |
+| main-scanner.ts | ~752 | Phase 1 核心扫描 |
+| git-archaeology.ts | ~704 | Phase 2 Git 考古 |
+| epitaph-generator.ts | ~577 | Phase 3 墓志铭生成 |
+| report-generator.ts | ~650 | 报告生成 |
+| cross-package-tracker.ts | ~714 | 跨包追踪 |
+| data-flow-analyzer.ts | ~494 | 数据流分析 |
+| js-ts-scanner.ts | ~609 | JS/TS 扫描器 |
+| python-scanner.ts | ~572 | Python 扫描器 |
+| go-scanner.ts | ~323 | Go 扫描器 |
+| rust-scanner.ts | ~392 | Rust 扫描器 |
+| java-scanner.ts | ~310 | Java 扫描器 |
+| csharp-scanner.ts | ~312 | C# 扫描器 |
+| kotlin-scanner.ts | ~324 | Kotlin 扫描器 |
+| swift-scanner.ts | ~348 | Swift 扫描器 |
+| interactive-report.ts | ~506 | 交互式 HTML |
+| cache-manager.ts | ~254 | 缓存管理 |
+| stream-output.ts | ~193 | 流式输出 |
+| ide-integration.ts | ~171 | IDE 集成 |
+| revival-warning.ts | ~270 | 复活预警 |
+| framework-rules.ts | ~546 | 框架规则 |
+| ignore-manager.ts | ~359 | 忽略管理 |
+| debug-mode.ts | ~196 | 调试模式 |
+| schema-version.ts | ~248 | Schema 版本 |
+| parallel-scanner.ts | ~319 | 并行扫描 |
+| parallel-worker.ts | ~90 | 扫描 Worker |
+| entry-detector.ts | ~289 | 入口检测 |
+| language-detector.ts | ~249 | 语言检测 |
+| regex-scanner.ts | ~407 | 正则扫描器 |
+| suspicious-detector.ts | ~132 | 可疑检测 |
 | test-file-handler.ts | ~408 | 测试文件处理 |
+| types.ts | ~128 | 类型定义 |
 
 ---
 
-_文档版本: 1.0.0 | 最后更新: 2026-05-14_
+_文档版本: 1.1.0 | 最后更新: 2026-05-14_

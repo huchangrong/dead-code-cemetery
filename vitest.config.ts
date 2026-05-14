@@ -4,16 +4,16 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    include: ['**/*.test.ts', '**/*.spec.ts'],
-    exclude: ['node_modules', 'dist', 'test-fixtures', 'test-project'],
+    include: ['tests/**/*.test.ts', 'tests/**/*.spec.ts'],
+    exclude: ['node_modules', 'dist', 'fixtures'],
     testTimeout: 30000,
     hookTimeout: 30000,
     reporters: ['verbose'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
-      include: ['*.ts'],
-      exclude: ['*.test.ts', '*.spec.ts', 'debug-test.ts', 'dist/**'],
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/index.ts', 'tests/**'],
     },
   },
 });

@@ -1,0 +1,300 @@
+# Tasks
+
+- [ ] Task 1: 搭建 Skill 项目骨架
+  - [ ] SubTask 1.0: 搭建开发基础设施（tsconfig.json 配置 TypeScript 编译选项、package.json 中配置 build/start/test 脚本、.gitignore 排除 node_modules/dist/.deadcodecache）
+  - [ ] SubTask 1.1: 创建 Skill 目录结构（skill.json 配置文件、入口脚本 index.ts、package.json）
+  - [ ] SubTask 1.2: 定义 Skill 的输入参数 schema（projectPath 必填、language、excludePaths、outputFormat、outputPath、since、excludeExports、excludeTypes、perPackage）
+  - [ ] SubTask 1.3: 实现参数校验和默认值填充逻辑（projectPath 必须存在且有读权限，否则输出明确错误提示并以非零退出码终止；outputFormat 默认 markdown；排除路径默认列表；since 参数类型检测：7-40位十六进制→commit hash，否则→日期字符串）
+  - [ ] SubTask 1.4: 实现 CLI 入口与调度框架（解析命令行参数、按 Phase 1→2→3 顺序调度流水线、将报告输出到 stdout 或文件、定义 Skill 对外调用协议供 AI Agent 集成）
+  - [ ] SubTask 1.5: 实现跨语言工具链检测（检测系统是否安装 Python3/Go/Rust，不可用时记录警告并标记降级）
+  - [ ] SubTask 1.6: 实现增量扫描模式（since 为 commit hash 时用 `git diff --name-only <since>..HEAD`；since 为日期时用 `git diff --name-only --since=<date>`；报告中标注增量扫描模式；非 Git 仓库时输出错误提示并以全量模式执行；此逻辑决定 Phase 1 的输入文件列表）
+  - [ ] SubTask 1.7: 实现入口脚本框架（index.ts 中组装参数解析→工具链检测→增量扫描文件列表→Phase 1 扫描→Phase 2 考古→Phase 3 墓志铭→报告输出的完整调度流程，确保各 Phase 间数据传递格式一致）
+
+- [ ] Task 2: 实现 Phase 1 — 死代码扫描器
+  - [ ] SubTask 2.1: 实现项目语言自动检测（package.json → JS/TS、requirements.txt/pyproject.toml → Python、go.mod → Go、Cargo.toml → Rust，支持多语言项目）
+  - [ ] SubTask 2.1a: 实现 Monorepo 结构识别与处理（检测 `pnpm-workspace.yaml`/`lerna.json`/`package.json` 的 `workspaces` 字段；对每个子包独立扫描，子包间相互隔离；每个子包独立识别入口文件；支持 `--per-package` 选项输出独立报告；Git 子模块视为独立仓库）
+  - [ ] SubTask 2.2: 实现 JavaScript/TypeScript AST 扫描器（基于 TypeScript Compiler API，识别未使用的函数、变量、文件，处理 ES Module 和 CommonJS，处理 re-export 模式，处理 `.d.ts` 类型声明文件：未使用的类型声明标记为 `unused_variable`，导出但未使用标记 confidenceReason="exported_unused"）
+  - [ ] SubTask 2.3: 实现 Python AST 扫描器（通过 Node.js 子进程调用系统 Python 的 ast 模块，输出 JSON 结果；处理 `__init__.py` 导出和 `__all__`；处理装饰器模式标记 confidence=medium confidenceReason="decorator_registration"；无 Python 时降级为通用正则扫描器）
+  - [ ] SubTask 2.4: 实现 Go 扫描器（通过 Node.js 子进程调用 go vet/go list 获取未使用符号；处理大写开头即导出规则；导出但未被同模块引用的标记 confidence=medium confidenceReason="exported_unused"；无 Go 工具链时降级为通用正则扫描器）
+  - [ ] SubTask 2.5: 实现 Rust AST 扫描器（通过 Node.js 子进程调用 cargo metadata/rust-analyzer 获取符号信息；处理 pub 可见性 confidenceReason="exported_unused"；排除 `#[cfg(test)]`；尊重 `#[allow(dead_code)]`；无 Rust 工具链时降级为通用正则扫描器）
+  - [ ] SubTask 2.6: 实现通用正则扫描器（函数定义模式匹配 + 调用交叉比对 + 文件级 import 分析，作为不支持语言或工具链不可用时的降级方案）
+  - [ ] SubTask 2.7: 实现死分支检测（多语言适配：JS/TS 的 `if (false)`/`if (0)`/`if (null)`/`if (undefined)`/`if ("")`/常量恒假；Python 的 `if False:`/`if 0:`/`if None:`/`if "":`；Go 的 `if false {`/`if 0 {`/`if nil {`；Rust 的 `if false {`/`if 0 {`；条件编译指令如 `#ifdef DISABLED`/`#if 0`）
+  - [ ] SubTask 2.8: 实现废弃配置检测（注释掉的 JSON/YAML/TOML 配置项、条件编译排除的代码块、标记为 deprecated 的配置）
+  - [ ] SubTask 2.9: 实现疑似死代码判断逻辑（函数名出现在字符串字面量中→confidenceReason="dynamic_call"；动态 import 模式→confidenceReason="dynamic_import"；注册到全局对象/映射表→confidenceReason="global_registration"；标记 confidence=medium + ⚠️）
+  - [ ] SubTask 2.10: 实现排除逻辑（默认排除 node_modules/vendor/dist/build/.git/__pycache__/.venv/target/bin，支持用户自定义追加排除路径）
+  - [ ] SubTask 2.11: 实现入口文件识别（读取项目配置的 main/bin/entry_points 字段，无配置时使用约定规则 index.ts/main.ts/index.py/main.go/cmd/ 目录）
+  - [ ] SubTask 2.12: 实现排除项逻辑（默认排除测试辅助函数和装饰器类；测试文件定义：`*.test.ts`/`*.spec.ts`/*`_test.py`/*`_test.go` 或位于 `__tests__/`/`tests/`/`test/` 目录，辅助函数定义：测试文件内定义且仅被同文件测试块调用；装饰器类如 `@dataclass`/`@Entity`/`@Service` 等排除；不默认排除但标记为疑似：装饰器注册的函数如 `@app.route`/`@pytest.fixture` 标记 confidenceReason="decorator_registration"、导出但未使用标记 confidenceReason="exported_unused"；提供 --exclude-exports 和 --exclude-types 选项）
+  - [ ] SubTask 2.13: 实现引用关系收集（记录每条死代码的 referencedBy 和 references，供 Phase 3 遗产分析使用）
+  - [ ] SubTask 2.14: 实现代码摘要提取（提取每条死代码的前 3 行作为 codeSnippet）
+  - [ ] SubTask 2.15: 统一扫描结果输出格式（id、type、name、file、startLine、endLine、lineCount、confidence、confidenceReason、codeSnippet、referencedBy、references；不同 type 的字段映射：unused_file 的 name 为文件路径 startLine=1 endLine=文件总行数；deprecated_config 的 name 为配置键名；dead_branch 的 name 为条件表达式截断至50字符）
+  - [ ] SubTask 2.16: 实现解析错误处理（跳过无法解析的文件，记录警告，在报告末尾列出跳过的文件及原因，不中断扫描）
+  - [ ] SubTask 2.17: 实现二进制文件检测与跳过逻辑（基于扩展名黑名单 `.wasm`/`.so`/`.dll`/`.exe` 等，或内容含 NULL 字节 `\x00`），记录警告日志
+  - [ ] SubTask 2.18: 实现超大文件检测与超时控制（文件 >10MB 时设置单文件扫描超时默认 60 秒，超时后跳过并降级为通用正则扫描器）
+  - [ ] SubTask 2.19: 实现空项目和无死代码的边界处理
+
+- [ ] Task 3: 实现 Phase 2 — Git 考古模块
+  - [ ] SubTask 3.1: 实现 Git 仓库检测和可用性校验（含 --since + 非Git仓库冲突处理：输出错误提示并以全量模式执行 Phase 1）
+  - [ ] SubTask 3.2: 实现函数级别历史追溯（`git log -S "functionName" --source --all`，含函数重命名检测）
+  - [ ] SubTask 3.3: 实现文件级别历史追溯（`git log --follow <filepath>`）
+  - [ ] SubTask 3.4: 实现变量/常量级别历史追溯（`git log -S "variableName" --source --all`，变量名过短时追加文件路径限定）
+  - [ ] SubTask 3.5: 实现废弃配置历史追溯（`git log -S "configKey" -- <configFilePath>`）
+  - [ ] SubTask 3.6: 实现死分支历史追溯（`git log -L` 或 `git log -S "conditionExpression" -- <filepath>`）
+  - [ ] SubTask 3.7: 实现信息提取：原始作者、创建时间、commit message、关键修改记录、死亡时间、存活天数
+  - [ ] SubTask 3.8: 实现关键修改记录筛选（commit message 含关键词 / 修改行数 > 30% / 作者变更，最多保留 5 条）
+  - [ ] SubTask 3.9: 实现死亡时间判定（`git log -S "symbolName" --diff-filter=D` 找符号消失的 commit；符号从未消失则从死代码列表移除并记录警告；从未被引用的标记存活 0 天 + "出生即死亡"；注意 -S 追踪字符串而非引用，通用名称需结合文件路径限定）
+  - [ ] SubTask 3.10: 实现"墓碑匠"归属逻辑（首选：`git log --format="%H %an" -S "symbolName" -- <filepath>` 找最早 commit 的作者；降级：`git blame` 中出现最多的作者；不使用 --diff-filter=A 因为它筛选新增文件而非新增行）
+  - [ ] SubTask 3.11: 实现并发策略（最多 5 个并发任务，Git 命令使用 `child_process.spawn` + 信号量控制，JS/TS AST 扫描使用 `Promise.all` 控制异步任务并发，间隔 100ms 启动，单条命令 30 秒超时）
+  - [ ] SubTask 3.12: 实现大型仓库性能保护（提交数 > 10000 时添加 `--since` 限制为最近 2 年，创建信息早于范围标注"早于追溯范围"）
+  - [ ] SubTask 3.13: 实现非 Git 仓库降级处理（跳过 Phase 2，标注"Git 历史不可用"，Phase 3 输出简化报告）
+  - [ ] SubTask 3.14: 实现 Git 命令失败处理（跳过该项标注"Git 追溯失败"，不中断 Phase 2）
+  - [ ] SubTask 3.15: 实现 Phase 2 统一输出格式（id、author、createdAt、creationCommit、creationMessage、diedAt、deathCommit、deathMessage、lifespanDays、keyModifications、isRenamed、renamedTo、traceStatus）
+
+- [ ] Task 4: 实现 Phase 3 — 墓志铭生成器
+  - [ ] SubTask 4.1: 设计墓志铭模板系统（按 8 个死因类别分组：技术迁移/被替代/主动移除/标记废弃/重构清理/Bug修复后遗留/出生即死亡/原因不明，每组 3-5 个模板，占位符：name/purpose/deathReason/lifespan，轮询选择避免重复；轮询溢出机制：当死代码数量超过模板数量时循环使用第 (N mod 模板数) 个模板）
+  - [ ] SubTask 4.2: 实现职责推断逻辑（优先级：代码名语义 > codeSnippet 注释 > 文件路径语义 > 默认值"某段逻辑"）
+  - [ ] SubTask 4.3: 实现死因推断逻辑（基于 Phase 2 的 deathMessage 字段关键词匹配；存活天数为0优先判定"出生即死亡"；7个关键词类别 + 无匹配→原因不明）
+  - [ ] SubTask 4.4: 实现遗产分析（基于 Phase 1 引用关系：被死代码引用→删除需联动、引用了死代码→可随主代码一并删除、无引用→可安全删除）
+  - [ ] SubTask 4.5: 实现墓志铭文字生成（模板 + 上下文填充机制，不依赖 LLM，确保离线可用和输出确定性）
+  - [ ] SubTask 4.6: 实现疑似死代码的墓志铭特殊标注（⚠️ 此墓可能为空棺——疑似仍被暗中召唤；在死因字段额外标注 confidenceReason）
+  - [ ] SubTask 4.7: 实现简化报告生成（非 Git 仓库场景：保留葬身之处/类型/行数/代码摘要，其他字段标注"未知"，不生成墓志铭文字，仅输出结构化表格）
+  - [ ] SubTask 4.8: 实现墓地统计摘要生成（总数分 confidence 统计 medium 项再分 confidenceReason 子类、行数、最长寿/最短命排除0天、最高产墓碑匠取前3名、死代码类型分布、优先清理列表按行数排序最多10条）
+  - [ ] SubTask 4.9: 实现清理建议分类（🟢 可安全删除 / 🟡 建议审查 / 🔴 谨慎处理，每类按行数从大到小排序，每条含 ID/名称/文件路径/行数/confidenceReason）
+
+- [ ] Task 5: 实现报告输出模块
+  - [ ] SubTask 5.1: 实现 Markdown 格式报告生成（默认格式，完整墓志铭 + 统计摘要 + 清理建议）
+  - [ ] SubTask 5.2: 实现 HTML 格式报告生成（含内联 SVG 可视化统计图表，不依赖外部资源）
+  - [ ] SubTask 5.3: 实现 HTML 报告图表：死代码类型分布饼图、存活时间分布柱状图、作者贡献热力图；非 Git 仓库时后两个图表替换为文字提示
+  - [ ] SubTask 5.4: 实现输出路径处理（outputPath 参数：指定路径写入文件，不指定则输出到标准输出）
+  - [ ] SubTask 5.5: 实现扫描进度反馈（通过 stderr 输出三阶段进度，不影响 stdout 报告内容）
+
+- [ ] Task 6: 单元测试
+  - [ ] SubTask 6.1: Phase 1 单元测试 - 语言自动检测（package.json/requirements.txt/go.mod/Cargo.toml 识别，多语言项目处理）
+  - [ ] SubTask 6.2: Phase 1 单元测试 - JS/TS 扫描器（未使用函数/变量检测、ES Module/CommonJS 处理、re-export 模式、`.d.ts` 类型声明文件处理：未使用类型声明标记为 unused_variable、导出但未使用标记 confidenceReason="exported_unused"）
+  - [ ] SubTask 6.3: Phase 1 单元测试 - Python 扫描器（AST 解析、`__init__.py` 导出、装饰器标记、工具链不可用降级）
+  - [ ] SubTask 6.4: Phase 1 单元测试 - Go 扫描器（go vet/go list 调用、导出规则、工具链不可用降级）
+  - [ ] SubTask 6.5: Phase 1 单元测试 - Rust 扫描器（cargo metadata 调用、pub 可见性、`#[cfg(test)]` 排除、`#[allow(dead_code)]` 尊重、工具链不可用降级）
+  - [ ] SubTask 6.6: Phase 1 单元测试 - 通用正则扫描器（函数定义模式匹配、调用交叉比对、文件级 import 分析）
+  - [ ] SubTask 6.7: Phase 1 单元测试 - 死分支检测（`if (false)`/`if (0)`/常量恒假/环境变量恒假模式，多语言适配：Python `if False:`/Go `if false {`/Rust `if false {`）
+  - [ ] SubTask 6.8: Phase 1 单元测试 - 废弃配置检测（注释配置/条件编译/deprecated 标记）
+  - [ ] SubTask 6.9: Phase 1 单元测试 - 疑似死代码判断（dynamic_call/dynamic_import/global_registration 三种场景）
+  - [ ] SubTask 6.10: Phase 1 单元测试 - 排除项逻辑（测试辅助函数排除、装饰器类排除、装饰器注册函数标记、导出项标记）
+  - [ ] SubTask 6.11: Phase 1 单元测试 - 引用关系收集（referencedBy/references 字段准确性）
+  - [ ] SubTask 6.12: Phase 1 单元测试 - 输出格式（各 type 字段映射正确性）
+  - [ ] SubTask 6.13: Phase 1 单元测试 - 二进制文件处理（扩展名匹配、NULL 字节检测、跳过并记录警告）
+  - [ ] SubTask 6.14: Phase 1 单元测试 - 超大文件处理（>10MB 检测、60 秒超时、降级为正则扫描）
+  - [ ] SubTask 6.15: Phase 2 单元测试 - Git 命令执行（函数/文件/变量/配置/死分支追溯）
+  - [ ] SubTask 6.16: Phase 2 单元测试 - 关键修改筛选（关键词/行数/作者变更条件）
+  - [ ] SubTask 6.17: Phase 2 单元测试 - 死亡时间判定（符号消失检测、从未消失处理、出生即死亡标记）
+  - [ ] SubTask 6.18: Phase 2 单元测试 - 墓碑匠归属（git log 首选、git blame 降级）
+  - [ ] SubTask 6.19: Phase 2 单元测试 - 并发策略（5 并发限制、100ms 间隔、30 秒超时）
+  - [ ] SubTask 6.20: Phase 2 单元测试 - 非 Git 仓库降级（简化报告格式）
+  - [ ] SubTask 6.21: Phase 3 单元测试 - 模板系统（8 类模板、占位符填充、轮询溢出机制）
+  - [ ] SubTask 6.22: Phase 3 单元测试 - 职责推断（代码名语义/codeSnippet 注释/文件路径语义/默认值优先级）
+  - [ ] SubTask 6.23: Phase 3 单元测试 - 死因推断（7 关键词匹配 + 出生即死亡 + 原因不明）
+  - [ ] SubTask 6.24: Phase 3 单元测试 - 遗产分析（删除需联动/可随主代码删除/可安全删除）
+  - [ ] SubTask 6.25: Phase 3 单元测试 - 统计摘要生成（confidence 分类、行数统计、墓碑匠排名、类型分布）
+  - [ ] SubTask 6.26: Phase 3 单元测试 - 清理建议分类（🟢/🟡/🔴 三类排序）
+  - [ ] SubTask 6.27: 参数校验单元测试 - 项目路径异常处理（路径不存在、无读权限，输出明确错误并以非零退出码终止）
+
+- [ ] Task 7: 集成测试与端到端验证
+  - [ ] SubTask 7.1: 创建测试用的模拟项目（含多种类型的死代码和 Git 历史，覆盖 JS/TS/Python/Go）
+  - [ ] SubTask 7.2: 验证 Phase 1 各类死代码的检测准确率（函数、变量、文件、配置、死分支）
+  - [ ] SubTask 7.3: 验证 Phase 1 引用关系收集的正确性
+  - [ ] SubTask 7.4: 验证 Phase 1 边界处理（解析错误、空项目、无死代码）
+  - [ ] SubTask 7.5: 验证 Phase 1 不同 type 的字段映射（unused_file/deprecated_config/dead_branch 的 name/startLine/endLine/lineCount 正确）
+  - [ ] SubTask 7.6: 验证 Phase 1 confidenceReason 字段正确标记（dynamic_call/dynamic_import/global_registration/exported_unused/decorator_registration）
+  - [ ] SubTask 7.7: 验证 Phase 2 Git 考古信息的完整性（含重命名检测、死亡时间判定、关键修改筛选、墓碑匠归属）
+  - [ ] SubTask 7.8: 验证 Phase 2 并发策略和超时机制
+  - [ ] SubTask 7.9: 验证 Phase 2 输出格式（traceStatus 字段正确、keyModifications 格式正确）
+  - [ ] SubTask 7.10: 验证 Phase 3 报告格式和内容的正确性（墓志铭字段完整、8个死因类别模板填充正确、死因推断准确、遗产分析正确、统计摘要完整）
+  - [ ] SubTask 7.11: 验证非 Git 仓库的降级处理（简化报告格式正确、--since + 非Git仓库冲突处理正确）
+  - [ ] SubTask 7.12: 验证大型仓库的性能保护机制
+  - [ ] SubTask 7.13: 验证多语言项目的扫描效果（JS/TS、Python、Go、Rust、通用降级、工具链不可用时降级）
+  - [ ] SubTask 7.14: 验证增量扫描模式的正确性
+  - [ ] SubTask 7.15: 验证排除项和配置选项的正确性（--exclude-exports、--exclude-types、自定义排除路径）
+  - [ ] SubTask 7.16: 验证 HTML 报告图表的正确渲染（含非 Git 仓库时图表降级）
+  - [ ] SubTask 7.17: 验证扫描进度反馈的正确输出（stderr 不污染 stdout）
+  - [ ] SubTask 7.18: 验证 --since 参数类型检测（commit hash / 日期字符串 / 无效值报错）
+  - [ ] SubTask 7.19: 验证异常场景处理 - 项目路径不存在或无权限（输出明确错误提示，不崩溃）
+  - [ ] SubTask 7.20: 验证异常场景处理 - 源码中包含二进制文件（如 .wasm/.so/.dll，跳过并记录警告）
+  - [ ] SubTask 7.21: 验证异常场景处理 - 单个超大文件扫描（如打包后的 bundle.js > 10MB，不超时、不崩溃）
+  - [ ] SubTask 7.22: 验证异常场景处理 - Git 命令执行中仓库被锁（如另一个进程在执行 git gc，输出警告并跳过该条目）
+
+- [ ] Task 8: 实现跨包引用追踪（Monorepo 进阶模式）
+  - [ ] SubTask 8.1: 实现 `--cross-package` 参数解析和模式切换
+  - [ ] SubTask 8.2: 实现全局符号导出表构建（解析所有子包的 package.json 的 exports/main/module 字段）
+  - [ ] SubTask 8.3: 实现跨包 import/require 解析（处理路径别名、包名映射）
+  - [ ] SubTask 8.4: 实现跨包引用关系判定（A 包导出的符号被 B 包使用则不视为死代码）
+  - [ ] SubTask 8.5: 实现 `crossPackageReferences` 字段输出（记录跨包引用来源）
+  - [ ] SubTask 8.6: 实现跨包引用追踪性能保护（>50 子包时警告、增量构建符号表）
+
+- [ ] Task 9: 实现动态调用模式识别增强（数据流分析）
+  - [ ] SubTask 9.1: 实现变量值追踪（赋值链追踪至字符串常量，最多 5 层）
+  - [ ] SubTask 9.2: 实现映射表追踪（追踪映射表是否被遍历调用）
+  - [ ] SubTask 9.3: 实现回调注册追踪（追踪事件是否被触发）
+  - [ ] SubTask 9.4: 实现新增 confidenceReason 取值（dynamic_call_resolved/dynamic_call_unresolved/event_handler/callback_registered）
+  - [ ] SubTask 9.5: 实现数据流分析性能保护（>10 万行代码时降级为仅当前文件分析）
+
+- [ ] Task 10: 实现测试文件死代码特殊处理
+  - [ ] SubTask 10.1: 实现 `--include-tests` 参数解析
+  - [ ] SubTask 10.2: 实现测试特有死代码类型识别（未使用的 mock/fixture/辅助函数/skip 测试用例）
+  - [ ] SubTask 10.3: 实现测试文件死代码独立统计和报告章节生成
+  - [ ] SubTask 10.4: 实现测试文件排除规则（与 --exclude-paths 合并，排除优先级高于 --include-tests）
+
+- [ ] Task 11: 实现增量扫描持久化状态
+  - [ ] SubTask 11.1: 实现 `.deadcodecache` 缓存文件格式设计和读写逻辑
+  - [ ] SubTask 11.2: 实现文件内容哈希计算（SHA-256）和变更检测
+  - [ ] SubTask 11.3: 实现增量扫描执行逻辑（仅扫描变更文件，更新受影响符号的 Git 考古）
+  - [ ] SubTask 11.4: 实现缓存失效处理（配置不一致/版本不兼容/损坏/ --no-cache）
+  - [ ] SubTask 11.5: 实现 `--clear-cache` 参数和缓存清理逻辑
+  - [ ] SubTask 11.6: 实现缓存文件权限管理（600 权限）
+
+- [ ] Task 12: 实现并行化扫描器
+  - [ ] SubTask 12.1: 实现 Worker Threads 池管理（最大并行数为 CPU 核心数 - 1）
+  - [ ] SubTask 12.2: 实现多语言并行扫描（每种语言在独立 Worker Thread 中执行）
+  - [ ] SubTask 12.3: 实现单语言内文件分批并行扫描（每批 100 个文件）
+  - [ ] SubTask 12.4: 实现批次间结果合并（处理跨文件引用关系）
+  - [ ] SubTask 12.5: 实现并行扫描性能指标输出（总耗时、时间节省比例、各语言耗时分布）
+  - [ ] SubTask 12.6: 实现并行扫描降级（Worker Threads 不可用时降级为串行扫描）
+
+- [ ] Task 13: 实现流式输出
+  - [ ] SubTask 13.1: 实现 `--stream` 参数解析和 JSON Lines 格式输出
+  - [ ] SubTask 13.2: 实现流式进度输出（progress/result/summary/error 类型）
+  - [ ] SubTask 13.3: 实现流式输出与标准输出互斥逻辑
+  - [ ] SubTask 13.4: 实现流式输出错误处理（不中断扫描）
+
+- [ ] Task 14: 实现交互式 HTML 报告
+  - [ ] SubTask 14.1: 实现 `--interactive` 参数解析
+  - [ ] SubTask 14.2: 实现过滤控件（按 confidence/类型/作者/存活天数筛选）
+  - [ ] SubTask 14.3: 实现排序控件（按行数/存活天数/创建时间/死亡时间排序）
+  - [ ] SubTask 14.4: 实现搜索框（按名称/文件路径/commit message 搜索）
+  - [ ] SubTask 14.5: 实现条目点击跳转（生成 vscode://file/{path}:{line} 等 IDE 链接）
+  - [ ] SubTask 14.6: 实现虚拟滚动（>1000 条目时仅渲染可见区域）
+  - [ ] SubTask 14.7: 实现 URL 参数持久化（交互状态保存到 URL）
+  - [ ] SubTask 14.8: 实现筛选结果导出（CSV/JSON 格式）
+
+- [ ] Task 15: 实现集成编辑器/IDE 快速修复
+  - [ ] SubTask 15.1: 实现删除建议生成（单文件删除/函数删除/批量删除脚本）
+  - [ ] SubTask 15.2: 实现 `.deadcode-cleanup.sh` 脚本生成（默认注释形式，含警告信息）
+  - [ ] SubTask 15.3: 实现 `--ide-config` 参数和 `.deadcode.json` 配置文件生成
+
+- [ ] Task 16: 实现死代码"复活预警"
+  - [ ] SubTask 16.1: 实现复活预警检测（`git log -S --since="3 months ago"` 检查近期新增引用）
+  - [ ] SubTask 16.2: 实现 `revivalWarning` 字段输出
+  - [ ] SubTask 16.3: 实现"⚡ 疑似回归"报告章节生成
+  - [ ] SubTask 16.4: 实现 `--revival-period` 参数（支持 days/weeks/months/years）
+
+- [ ] Task 17: 实现新增语言支持（Java/C#/Kotlin/Swift）
+  - [ ] SubTask 17.1: 实现 Java 项目检测（pom.xml/build.gradle/build.gradle.kts）
+  - [ ] SubTask 17.2: 实现 Java 扫描器（javaparser → checkstyle → 通用正则降级链）
+  - [ ] SubTask 17.3: 实现 Java 特殊处理（Spring 注解排除、Lombok 注解处理）
+  - [ ] SubTask 17.4: 实现 C# 项目检测（*.csproj/*.sln）
+  - [ ] SubTask 17.5: 实现 C# 扫描器（dotnet CLI/Roslyn → 通用正则降级链）
+  - [ ] SubTask 17.6: 实现 C# 特殊处理（[Obsolete] 标记）
+  - [ ] SubTask 17.7: 实现 Kotlin 项目检测（*.kt/*.kts/build.gradle.kts）
+  - [ ] SubTask 17.8: 实现 Kotlin 扫描器（detekt → 通用正则降级链）
+  - [ ] SubTask 17.9: 实现 Kotlin 特殊处理（companion object、object 声明、扩展函数）
+  - [ ] SubTask 17.10: 实现 Swift 项目检测（*.swift/Package.swift/*.xcodeproj）
+  - [ ] SubTask 17.11: 实现 Swift 扫描器（swiftlint → 通用正则降级链）
+  - [ ] SubTask 17.12: 实现 Swift 特殊处理（@objc/@IBAction/@IBOutlet）
+  - [ ] SubTask 17.13: 实现新增语言工具链检测和降级逻辑
+
+- [ ] Task 18: 实现框架特定规则插件化
+  - [ ] SubTask 18.1: 实现 `.deadcode-rules.js` 规则文件加载和校验
+  - [ ] SubTask 18.2: 实现自定义入口文件列表（entryFiles）
+  - [ ] SubTask 18.3: 实现自定义排除模式（excludePatterns）
+  - [ ] SubTask 18.4: 实现自定义疑似模式（suspiciousPatterns）
+  - [ ] SubTask 18.5: 实现装饰器白名单（decoratorWhitelist）
+  - [ ] SubTask 18.6: 实现 `--preset` 参数和内置框架预设规则（nextjs/nestjs/angular/vue/react/express/fastapi/django/spring-boot）
+
+- [ ] Task 19: 实现配置白名单与忽略注释
+  - [ ] SubTask 19.1: 实现 `.deadcodeignore` 文件解析（与 .gitignore 格式兼容）
+  - [ ] SubTask 19.2: 实现源码忽略注释解析（dead-code-ignore-next/dead-code-ignore-start/end）
+  - [ ] SubTask 19.3: 实现忽略优先级逻辑（注释 > 白名单 > 默认排除）
+
+- [ ] Task 20: 实现调试模式
+  - [ ] SubTask 20.1: 实现 `--verbose`/`-v` 参数解析
+  - [ ] SubTask 20.2: 实现 Phase 1 调试输出（判定过程、confidence 依据、引用追踪过程）
+  - [ ] SubTask 20.3: 实现 Phase 2 调试输出（Git 命令执行过程和结果）
+  - [ ] SubTask 20.4: 实现性能指标输出（各阶段耗时、各文件扫描耗时）
+  - [ ] SubTask 20.5: 实现 `--debug-log` 参数和日志文件输出（JSON Lines 格式）
+  - [ ] SubTask 20.6: 实现 `--verbose-timestamps` 参数
+
+- [ ] Task 21: 实现版本化输出格式
+  - [ ] SubTask 21.1: 实现报告头部 schema 版本号（Markdown/HTML/JSON 三种格式）
+  - [ ] SubTask 21.2: 实现 `--output-version` 参数和版本选择逻辑
+  - [ ] SubTask 21.3: 实现版本兼容性检查（major 版本相同视为兼容）
+  - [ ] SubTask 21.4: 实现 `--schema-doc` 参数和 JSON Schema 文档输出
+
+- [ ] Task 22: 新增优化方向的单元测试
+  - [ ] SubTask 22.1: 跨包引用追踪单元测试（全局符号表构建、跨包引用判定、性能保护）
+  - [ ] SubTask 22.2: 动态调用识别增强单元测试（变量值追踪、映射表追踪、回调注册追踪）
+  - [ ] SubTask 22.3: 测试文件死代码特殊处理单元测试（--include-tests、测试特有类型识别）
+  - [ ] SubTask 22.4: 增量扫描持久化状态单元测试（缓存读写、增量扫描、缓存失效）
+  - [ ] SubTask 22.5: 并行化扫描器单元测试（Worker Threads 池、多语言并行、结果合并）
+  - [ ] SubTask 22.6: 流式输出单元测试（JSON Lines 格式、进度输出、错误处理）
+  - [ ] SubTask 22.7: 交互式 HTML 报告单元测试（过滤/排序/搜索控件、虚拟滚动）
+  - [ ] SubTask 22.8: IDE 集成单元测试（删除建议生成、.deadcode.json 生成）
+  - [ ] SubTask 22.9: 复活预警单元测试（检测逻辑、时间范围配置）
+  - [ ] SubTask 22.10: 新增语言支持单元测试（Java/C#/Kotlin/Swift 检测和降级）
+  - [ ] SubTask 22.11: 框架规则插件化单元测试（.deadcode-rules.js 加载、预设规则）
+  - [ ] SubTask 22.12: 配置白名单与忽略注释单元测试（.deadcodeignore 解析、忽略注释解析）
+  - [ ] SubTask 22.13: 调试模式单元测试（--verbose 输出、--debug-log 文件）
+  - [ ] SubTask 22.14: 版本化输出格式单元测试（版本号生成、版本选择、兼容性检查）
+
+- [ ] Task 23: 新增优化方向的集成测试与端到端验证
+  - [ ] SubTask 23.1: 验证跨包引用追踪模式（Monorepo 项目中跨包引用正确识别）
+  - [ ] SubTask 23.2: 验证动态调用识别增强（数据流分析正确提升/保持 confidence）
+  - [ ] SubTask 23.3: 验证测试文件死代码扫描（--include-tests 参数生效，独立统计正确）
+  - [ ] SubTask 23.4: 验证增量扫描持久化（缓存生成/读取/失效/清理正确）
+  - [ ] SubTask 23.5: 验证并行化扫描器（多语言并行结果与串行一致，性能提升明显）
+  - [ ] SubTask 23.6: 验证流式输出（JSONL 格式正确，CI/CD 可实时读取）
+  - [ ] SubTask 23.7: 验证交互式 HTML 报告（过滤/排序/搜索功能正常，虚拟滚动流畅）
+  - [ ] SubTask 23.8: 验证 IDE 集成（删除脚本可执行，.deadcode.json 格式正确）
+  - [ ] SubTask 23.9: 验证复活预警（近期回归符号正确标记，--revival-period 生效）
+  - [ ] SubTask 23.10: 验证新增语言支持（Java/C#/Kotlin/Swift 项目扫描正确，降级正常）
+  - [ ] SubTask 23.11: 验证框架规则插件化（.deadcode-rules.js 加载正确，预设规则生效）
+  - [ ] SubTask 23.12: 验证配置白名单与忽略注释（.deadcodeignore 和源码注释正确排除）
+  - [ ] SubTask 23.13: 验证调试模式（--verbose 输出详细，--debug-log 文件格式正确）
+  - [ ] SubTask 23.14: 验证版本化输出格式（版本号正确，--output-version 生效，兼容性检查正确）
+
+# Task Dependencies
+- [Task 1.0] → [Task 1.1]（开发基础设施是目录结构的前提）
+- [Task 1.1] → [Task 1.2] → [Task 1.3]（目录结构→参数 schema→参数校验，依次依赖）
+- [Task 1.1] → [Task 1.5]（目录结构完成后才能实现工具链检测）
+- [Task 1.1] → [Task 1.6]（目录结构完成后才能实现增量扫描）
+- [Task 1.3, 1.5, 1.6] → [Task 1.7]（入口脚本框架依赖参数校验、工具链检测和增量扫描逻辑就绪）
+- [Task 1.7] → [Task 1.4]（调度框架就绪后才能定义对外调用协议）
+- [Task 2] depends on [Task 1]（扫描器需要项目骨架的参数定义、工具链检测和增量扫描文件列表）
+- [Task 3] depends on [Task 2]（Git 考古需要 Phase 1 的扫描结果作为输入）
+- [Task 4] depends on [Task 2, Task 3]（墓志铭生成需要 Phase 1 和 Phase 2 的数据）
+- [Task 5] depends on [Task 4]（报告输出需要 Phase 3 的生成结果）
+- [Task 6] depends on [Task 2, Task 3, Task 4]（单元测试需要各模块实现完成）
+- [Task 7] depends on [Task 5, Task 6]（集成测试需要完整流水线可用且单元测试通过）
+- [Task 8] depends on [Task 2]（跨包引用追踪需要 Phase 1 扫描器完成）
+- [Task 9] depends on [Task 2]（数据流分析增强需要 Phase 1 扫描器完成）
+- [Task 10] depends on [Task 2]（测试文件死代码处理需要 Phase 1 扫描器完成）
+- [Task 11] depends on [Task 2, Task 3]（增量扫描持久化需要 Phase 1 和 Phase 2 完成）
+- [Task 12] depends on [Task 2]（并行化扫描器需要 Phase 1 扫描器完成）
+- [Task 13] depends on [Task 5]（流式输出需要报告输出模块完成）
+- [Task 14] depends on [Task 5]（交互式 HTML 报告需要报告输出模块完成）
+- [Task 15] depends on [Task 5]（IDE 集成需要报告输出模块完成）
+- [Task 16] depends on [Task 2, Task 3]（复活预警需要 Phase 1 和 Phase 2 完成）
+- [Task 17] depends on [Task 2]（新增语言支持需要 Phase 1 扫描器框架完成）
+- [Task 18] depends on [Task 2]（框架规则插件化需要 Phase 1 扫描器框架完成）
+- [Task 19] depends on [Task 2]（配置白名单与忽略注释需要 Phase 1 扫描器框架完成）
+- [Task 20] depends on [Task 2, Task 3]（调试模式需要 Phase 1 和 Phase 2 完成）
+- [Task 21] depends on [Task 5]（版本化输出格式需要报告输出模块完成）
+- [Task 22] depends on [Task 8-21]（新增优化方向的单元测试需要对应功能实现完成）
+- [Task 23] depends on [Task 22]（新增优化方向的集成测试需要单元测试通过）
+- [Task 2.2, 2.3, 2.4, 2.5] depends on [Task 2.1]（语言扫描器依赖语言自动检测结果决定是否激活）
+- [Task 2.2, 2.3, 2.4, 2.5] 可并行开发（不同语言的扫描器相互独立）
+- [Task 3.2, 3.3, 3.4, 3.5, 3.6] depends on [Task 3.1]（Git 追溯依赖 Git 仓库检测结果）
+- [Task 3.2, 3.3, 3.4, 3.5, 3.6] 可并行开发（不同类型的 Git 追溯相互独立）
+- [Task 5.2, 5.3] 可与 [Task 5.1] 并行开发（HTML 和 Markdown 格式独立）
+- [Task 6.1-6.14] 可并行开发（Phase 1 单元测试相互独立）
+- [Task 6.15-6.20] 可并行开发（Phase 2 单元测试相互独立）
+- [Task 6.21-6.26] 可并行开发（Phase 3 单元测试相互独立）
+- [Task 8-10, 12, 17-19] 可并行开发（仅依赖 Task 2 的智能增强和语言扩展功能相互独立）
+- [Task 11, 16, 20] 可并行开发（依赖 Task 2 + Task 3 的功能相互独立）
+- [Task 13-15, 21] 可并行开发（仅依赖 Task 5 的报告输出扩展功能相互独立）

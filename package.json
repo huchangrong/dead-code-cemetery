@@ -2,13 +2,17 @@
   "name": "dead-code-cemetery",
   "version": "1.0.0",
   "description": "死代码墓地 — 将死代码检测与 Git 历史考古结合的 Skill",
-  "main": "index.ts",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "types": "./dist/index.d.ts",
   "type": "module",
   "engines": {
     "node": ">=18.0.0"
   },
   "scripts": {
-    "start": "node --loader ts-node/esm index.ts",
+    "start": "node --loader ts-node/esm src/index.ts",
     "build": "tsc",
     "test": "vitest run"
   },
