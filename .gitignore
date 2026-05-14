@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.deadcodecache/
+.deadcode-cache/
+*.tsbuildinfo
+.test-tmp-*/
