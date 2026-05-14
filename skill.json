@@ -1,0 +1,99 @@
+{
+  "name": "dead-code-cemetery",
+  "version": "1.0.0",
+  "description": "死代码墓地 — 将死代码检测与 Git 历史考古结合，以叙事化的\"墓志铭\"报告呈现，让开发者在删除前真正理解每段死代码的前世今生。",
+  "triggers": [
+    "帮我清理死代码",
+    "找出没用的代码",
+    "项目有哪些技术债",
+    "盘点无用代码",
+    "重构前先看看哪些代码可以删",
+    "这个项目有多少废弃的代码"
+  ],
+  "parameters": {
+    "type": "object",
+    "required": ["projectPath"],
+    "properties": {
+      "projectPath": {
+        "type": "string",
+        "description": "项目根目录的绝对路径"
+      },
+      "language": {
+        "type": "string",
+        "enum": ["javascript", "typescript", "python", "go", "rust", "java", "csharp", "kotlin", "swift"],
+        "description": "指定编程语言，不填则自动检测"
+      },
+      "excludePaths": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "额外排除的路径列表，追加到默认排除列表之后"
+      },
+      "outputFormat": {
+        "type": "string",
+        "enum": ["markdown", "html"],
+        "default": "markdown",
+        "description": "输出格式：markdown（默认）或 html"
+      },
+      "outputPath": {
+        "type": "string",
+        "description": "报告输出文件路径，不填则输出到标准输出"
+      },
+      "since": {
+        "type": "string",
+        "description": "增量扫描的起始时间点（commit hash 或日期字符串）"
+      },
+      "excludeExports": {
+        "type": "boolean",
+        "default": false,
+        "description": "启用后排除所有导出项（适用于库项目）"
+      },
+      "excludeTypes": {
+        "type": "boolean",
+        "default": false,
+        "description": "启用后排除未使用的类型定义"
+      },
+      "perPackage": {
+        "type": "boolean",
+        "default": false,
+        "description": "启用后对 Monorepo 的每个子包输出独立报告"
+      },
+      "noCache": {
+        "type": "boolean",
+        "default": false,
+        "description": "强制全量扫描，不使用缓存"
+      },
+      "clearCache": {
+        "type": "boolean",
+        "default": false,
+        "description": "清理缓存文件并退出"
+      },
+      "stream": {
+        "type": "boolean",
+        "default": false,
+        "description": "流式输出模式（JSON Lines 格式），适合 CI/CD 集成"
+      },
+      "interactive": {
+        "type": "boolean",
+        "default": false,
+        "description": "生成交互式 HTML 报告（过滤/排序/搜索/虚拟滚动）"
+      },
+      "ideConfig": {
+        "type": "boolean",
+        "default": false,
+        "description": "生成 .deadcode.json IDE 配置文件"
+      },
+      "revivalPeriod": {
+        "type": "string",
+        "description": "复活预警检测时间范围（如 3months, 2weeks, 1year）"
+      }
+    }
+  },
+  "runtime": {
+    "engine": "node",
+    "minVersion": "18.0.0"
+  },
+  "dependencies": {
+    "typescript": "^5.0.0",
+    "simple-git": "^3.0.0"
+  }
+}

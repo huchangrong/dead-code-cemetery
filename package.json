@@ -1,0 +1,28 @@
+{
+  "name": "dead-code-cemetery",
+  "version": "1.0.0",
+  "description": "死代码墓地 — 将死代码检测与 Git 历史考古结合的 Skill",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "types": "./dist/index.d.ts",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node --loader ts-node/esm src/index.ts",
+    "build": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "typescript": "^5.0.0",
+    "simple-git": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "ts-node": "^10.0.0",
+    "vitest": "^1.0.0"
+  }
+}
